@@ -11,6 +11,35 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ops_test
+          POSTGRES_USER: ops
+          POSTGRES_PASSWORD: ops_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.runCommand({ ping: 1 })' --quiet"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      POSTGRES_DSN: postgresql://ops:ops_ci_password@localhost:5432/ops_test
+      MONGODB_URI: mongodb://localhost:27017
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,5 +75,11 @@ jobs:
       - name: Lint with ruff
         run: ruff check ops_audit tests
 
-      - name: Run pytest suite
-        run: python -m pytest -v
+      - name: Run pytest suite (with live PostgreSQL 16 and MongoDB 7 probes)
+        run: python -m pytest -v -rs
+
+      - name: Run CLI live probes and Nginx policy check
+        run: |
+          python -m ops_audit verify-nginx nginx/
+          python -m ops_audit probe-postgres "$POSTGRES_DSN"
+          python -m ops_audit probe-mongodb "$MONGODB_URI"
