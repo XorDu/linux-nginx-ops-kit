@@ -1,0 +1,30 @@
+[Unit]
+Description=Hardened Production Web Application Service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/webapp
+EnvironmentFile=/opt/webapp/.env
+ExecStart=/opt/webapp/.venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 3 config.wsgi:application
+Restart=on-failure
+RestartSec=5
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/opt/webapp/logs
+MemoryMax=512M
+CPUQuota=150%
+
+[Install]
+WantedBy=multi-user.target

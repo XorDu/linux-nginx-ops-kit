@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: ShellCheck scripts
+        run: shellcheck scripts/*.sh security/*.sh
+
+      - name: Validate Nginx configuration with nginx -t
+        run: |
+          mkdir -p /tmp/nginx-certs
+          openssl req -x509 -nodes -days 1 -newkey rsa:2048 \
+            -keyout /tmp/nginx-certs/server.key \
+            -out /tmp/nginx-certs/server.crt \
+            -subj "/CN=localhost"
+          docker run --rm \
+            -v "${PWD}/nginx/nginx.test.conf:/etc/nginx/nginx.conf:ro" \
+            -v "${PWD}/nginx/conf.d:/etc/nginx/conf.d:ro" \
+            -v "${PWD}/nginx/snippets:/etc/nginx/snippets:ro" \
+            -v "/tmp/nginx-certs:/etc/nginx/certs:ro" \
+            nginx:1.27-alpine nginx -t
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Lint with ruff
+        run: ruff check ops_audit tests
+
+      - name: Run pytest suite
+        run: python -m pytest -v
